@@ -3,25 +3,121 @@ import { users } from "./schema";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { eq } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
 
 const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret";
 
-// TODO: implement signup
+type AuthTokenPayload = {
+  userId: string;
+  email: string;
+};
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function hashApiKey(rawKey: string): string {
+  return createHash("sha256").update(rawKey).digest("hex");
+}
+
 export async function signup(email: string, password: string) {
-  throw new Error("Not implemented");
+  const normalizedEmail = normalizeEmail(email);
+  const safePassword = password.trim();
+
+  if (!normalizedEmail || !safePassword) {
+    throw new Error("email and password are required");
+  }
+
+  const existing = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  if (existing.length > 0) {
+    throw new Error("Email already exists");
+  }
+
+  const passwordHash = await bcrypt.hash(safePassword, 10);
+
+  const inserted = await db
+    .insert(users)
+    .values({ email: normalizedEmail, password: passwordHash })
+    .returning({ id: users.id, email: users.email });
+
+  const user = inserted[0];
+  if (!user) {
+    throw new Error("Failed to create user");
+  }
+
+  const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
+    expiresIn: "7d",
+  });
+
+  return { token };
 }
 
-// TODO: implement login
 export async function login(email: string, password: string) {
-  throw new Error("Not implemented");
+  const normalizedEmail = normalizeEmail(email);
+  const safePassword = password.trim();
+
+  if (!normalizedEmail || !safePassword) {
+    throw new Error("email and password are required");
+  }
+
+  const rows = await db
+    .select({ id: users.id, email: users.email, password: users.password })
+    .from(users)
+    .where(eq(users.email, normalizedEmail))
+    .limit(1);
+
+  const user = rows[0];
+  if (!user) {
+    throw new Error("Invalid credentials");
+  }
+
+  const isValidPassword = await bcrypt.compare(safePassword, user.password);
+  if (!isValidPassword) {
+    throw new Error("Invalid credentials");
+  }
+
+  const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
+    expiresIn: "7d",
+  });
+
+  return { token };
 }
 
-// TODO: implement token verification
 export async function verifyToken(token: string) {
-  throw new Error("Not implemented");
+  const payload = jwt.verify(token, JWT_SECRET) as AuthTokenPayload;
+
+  if (!payload?.userId || !payload?.email) {
+    throw new Error("Invalid token payload");
+  }
+
+  return { userId: payload.userId, email: payload.email };
 }
 
-// TODO: implement API key verification
 export async function verifyApiKey(rawKey: string) {
-  throw new Error("Not implemented");
+  const apiKey = rawKey.trim();
+  if (!apiKey) {
+    throw new Error("API key is required");
+  }
+
+  const keyHash = hashApiKey(apiKey);
+
+  const result = await db.execute(sql`
+    SELECT user_id
+    FROM api_keys
+    WHERE key_hash = ${keyHash}
+    LIMIT 1
+  `);
+
+  const row = result.rows[0] as { user_id?: string } | undefined;
+  if (!row?.user_id) {
+    throw new Error("Invalid API key");
+  }
+
+  return { userId: row.user_id };
 }

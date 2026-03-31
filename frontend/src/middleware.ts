@@ -1,20 +1,29 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-// Protect dashboard and agent detail pages
-// If no token in cookie/header → redirect to /login
+const TOKEN_COOKIE = "token";
 const PROTECTED_PATHS = ["/dashboard", "/agent"];
+const PUBLIC_AUTH_PATHS = ["/login", "/signup"];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  const token = request.cookies.get(TOKEN_COOKIE)?.value;
 
   const isProtected = PROTECTED_PATHS.some((path) => pathname.startsWith(path));
+  const isPublicAuthPath = PUBLIC_AUTH_PATHS.some((path) => pathname.startsWith(path));
 
-  if (isProtected) {
-    // Token is stored in localStorage (client-side only).
-    // Middleware runs on the edge, so we can't read localStorage here.
-    // We rely on each protected page to redirect if no token is found.
-    // This middleware is a placeholder — expand with cookie-based auth if needed.
+  if (isProtected && !token) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.searchParams.set("next", pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  if (isPublicAuthPath && token) {
+    const dashboardUrl = request.nextUrl.clone();
+    dashboardUrl.pathname = "/dashboard";
+    dashboardUrl.search = "";
+    return NextResponse.redirect(dashboardUrl);
   }
 
   return NextResponse.next();

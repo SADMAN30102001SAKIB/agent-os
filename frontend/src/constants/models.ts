@@ -1,7 +1,7 @@
 export const FREE_MODELS = [
   {
-    label: "StepFun Step 3.5 Flash — 256K ctx (Default)",
-    value: "stepfun-ai/step-3.5-flash:free",
+    label: "OpenAI gpt-oss-20b — 131K ctx (Default)",
+    value: "openai/gpt-oss-20b:free",
   },
   { label: "MiniMax M2.5 — 196K ctx", value: "minimax/minimax-m2.5:free" },
   {
@@ -16,7 +16,6 @@ export const FREE_MODELS = [
     label: "OpenAI gpt-oss-120b — 131K ctx",
     value: "openai/gpt-oss-120b:free",
   },
-  { label: "OpenAI gpt-oss-20b — 131K ctx", value: "openai/gpt-oss-20b:free" },
   {
     label: "Mistral Small 3.1 24B — 128K ctx",
     value: "mistralai/mistral-small-3.1-24b-instruct:free",
