@@ -1,7 +1,7 @@
 # Chat Service (The AI Hot-Path)
 
 **Port**: 8083  
-**Tech**: Hono + Drizzle ORM + OpenAI SDK (OpenRouter)
+**Tech**: Hono + Drizzle ORM + OpenAI SDK (OpenRouter) + Google GenAI SDK
 
 ### What & Why?
 
@@ -9,7 +9,12 @@ This is the most compute-intensive part of the platform. It handles the actual c
 
 ### LLM Orchestration
 
-We use **OpenRouter** as a unified gateway. This allows the platform to support 50+ models (StepFun, Mistral, Qwen, etc.) through a single OpenAI-compatible API. We’ve also implemented a **fallback mechanism**—if a user's chosen model is down, we automatically fail over to a reliable free model to ensure the chat never breaks.
+We support two providers:
+
+- **OpenRouter** for OpenAI-compatible free/open models (Qwen, Mistral, OSS, etc.)
+- **Google AI Studio** for Gemini models via the official `@google/genai` SDK
+
+Model routing is automatic based on the model value stored on the agent. We also keep provider-specific fallback models so short provider outages do not break chat.
 
 ### Webhooks (Fire & Forget)
 

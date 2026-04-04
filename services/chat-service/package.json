@@ -13,12 +13,13 @@
     "lint": "eslint src --ext .ts"
   },
   "dependencies": {
+    "@google/genai": "^1.48.0",
     "@hono/node-server": "^1.13.7",
     "@neondatabase/serverless": "^0.10.4",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.39.3",
     "hono": "^4.7.5",
-    "openai": "^4.77.0"
+    "openai": "^6.33.0"
   },
   "devDependencies": {
     "@types/node": "^22.13.1",

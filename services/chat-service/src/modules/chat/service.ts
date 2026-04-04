@@ -1,6 +1,6 @@
 import { db } from "../../lib/db";
 import { conversations, messages } from "./schema";
-import { generateReply } from "../../lib/llm";
+import { enhanceSystemPromptWithGoogle, generateReply, generateReplyStream } from "../../lib/llm";
 import { asc, desc, eq, sql } from "drizzle-orm";
 
 const AUTH_SERVICE_URL = process.env.AUTH_SERVICE_URL ?? "http://localhost:8081";
@@ -15,10 +15,14 @@ type PublicAgent = {
   webhookUrl?: string;
 };
 
-type VerifiedUser = {
-  userId: string;
-  email: string;
-};
+const REASONING_SUMMARY_INSTRUCTION = [
+  "When responding, use this exact markdown structure:",
+  "## Reasoning Summary",
+  "- 3 to 6 concise bullets that explain your approach at a high level.",
+  "## Final Answer",
+  "<your answer>",
+  "Do not include other top-level sections.",
+].join("\n");
 
 async function fetchPublicAgent(agentId: string): Promise<PublicAgent> {
   const res = await fetch(`${AGENT_SERVICE_URL}/agents/public/${agentId}`);
@@ -34,7 +38,7 @@ async function fetchPublicAgent(agentId: string): Promise<PublicAgent> {
   return json.data;
 }
 
-async function verifyAuthToken(authHeader: string | undefined): Promise<VerifiedUser> {
+async function verifyAuthToken(authHeader: string | undefined): Promise<void> {
   if (!authHeader) {
     throw new Error("Unauthorized");
   }
@@ -47,12 +51,10 @@ async function verifyAuthToken(authHeader: string | undefined): Promise<Verified
     throw new Error("Unauthorized");
   }
 
-  const json = (await res.json()) as { data?: VerifiedUser };
+  const json = (await res.json()) as { data?: { userId?: string } };
   if (!json.data?.userId) {
     throw new Error("Unauthorized");
   }
-
-  return json.data;
 }
 
 function normalizeAuthorizationHeader(authHeader: string | undefined): string {
@@ -66,6 +68,11 @@ function normalizeAuthorizationHeader(authHeader: string | undefined): string {
   }
 
   return `Bearer ${token}`;
+}
+
+async function getAuthorizedHeader(authHeader: string | undefined): Promise<string> {
+  await verifyAuthToken(authHeader);
+  return normalizeAuthorizationHeader(authHeader);
 }
 
 async function ensureAgentOwnership(agentId: string, authHeader: string): Promise<void> {
@@ -159,17 +166,26 @@ async function getAgentAnalytics(agentId: string) {
   };
 }
 
-// Flow: validate agent -> (optional) verify API key -> get/create conversation -> fire webhook (fire & forget) -> save user msg -> call LLM -> save reply
-export async function chat(data: {
+type ChatInput = {
   agentId: string;
   message: string;
   conversationId?: string;
   apiKey?: string;
-}) {
+  showReasoning?: boolean;
+};
+
+type ChatContext = {
+  agent: PublicAgent;
+  conversationId: string;
+  llmMessages: Array<{ role: string; content: string }>;
+};
+
+async function buildChatContext(data: ChatInput): Promise<ChatContext> {
   const agentId = data.agentId.trim();
   const message = data.message.trim();
   const providedConversationId = data.conversationId?.trim();
   const apiKey = data.apiKey?.trim();
+  const showReasoning = data.showReasoning === true;
 
   if (!agentId || !message) {
     throw new Error("agentId and message are required");
@@ -226,8 +242,26 @@ export async function chat(data: {
 
   const llmMessages: { role: string; content: string }[] = [
     { role: "system", content: agent.systemPrompt },
+    ...(showReasoning ? [{ role: "system", content: REASONING_SUMMARY_INSTRUCTION }] : []),
     ...recent.reverse().map((item) => ({ role: item.role, content: item.content })),
   ];
+
+  return {
+    agent,
+    conversationId,
+    llmMessages,
+  };
+}
+
+// Flow: validate agent -> (optional) verify API key -> get/create conversation -> fire webhook (fire & forget) -> save user msg -> call LLM -> save reply
+export async function chat(data: {
+  agentId: string;
+  message: string;
+  conversationId?: string;
+  apiKey?: string;
+  showReasoning?: boolean;
+}) {
+  const { agent, conversationId, llmMessages } = await buildChatContext(data);
 
   const reply = await generateReply(llmMessages, agent.model, Number(agent.temperature));
 
@@ -240,53 +274,102 @@ export async function chat(data: {
   return { reply, conversationId };
 }
 
+export async function chatStream(data: ChatInput, onToken: (token: string) => void) {
+  const { agent, conversationId, llmMessages } = await buildChatContext(data);
+
+  const reply = await generateReplyStream(
+    llmMessages,
+    agent.model,
+    Number(agent.temperature),
+    onToken,
+  );
+
+  await db.insert(messages).values({
+    conversationId,
+    role: "assistant",
+    content: reply,
+  });
+
+  return { reply, conversationId };
+}
+
+export async function enhanceSystemPrompt(
+  name: string,
+  systemPrompt: string,
+  authHeader: string | undefined,
+) {
+  await verifyAuthToken(authHeader);
+
+  const trimmedName = name.trim();
+  const trimmedPrompt = systemPrompt.trim();
+
+  if (!trimmedName || !trimmedPrompt) {
+    throw new Error("name and systemPrompt are required");
+  }
+
+  return enhanceSystemPromptWithGoogle(trimmedName, trimmedPrompt);
+}
+
 // Returns list with id, startedAt, messageCount, firstMessage.
 export async function getConversations(agentId: string, authHeader: string | undefined) {
-  await verifyAuthToken(authHeader);
-  const authorizationHeader = normalizeAuthorizationHeader(authHeader);
+  const authorizationHeader = await getAuthorizedHeader(authHeader);
 
   // Use the validated auth header to ensure the requester owns this agent.
   await ensureAgentOwnership(agentId, authorizationHeader);
 
-  const conversationRows = await db
-    .select({
-      id: conversations.id,
-      startedAt: conversations.startedAt,
-    })
-    .from(conversations)
-    .where(eq(conversations.agentId, agentId))
-    .orderBy(desc(conversations.startedAt));
+  const aggregateResult = await db.execute(sql`
+    SELECT
+      c.id AS id,
+      c.started_at AS "startedAt",
+      COUNT(m.id)::int AS "messageCount",
+      (
+        SELECT m2.content
+        FROM messages m2
+        WHERE m2.conversation_id = c.id
+          AND m2.role = 'user'
+        ORDER BY m2.created_at ASC
+        LIMIT 1
+      ) AS "firstMessage"
+    FROM conversations c
+    LEFT JOIN messages m ON m.conversation_id = c.id
+    WHERE c.agent_id = ${agentId}
+    GROUP BY c.id, c.started_at
+    ORDER BY c.started_at DESC
+  `);
 
-  const result: Array<{
+  const rows = aggregateResult.rows as Array<{
     id: string;
-    startedAt: string | null;
-    messageCount: number;
-    firstMessage: string | null;
-  }> = [];
+    startedAt?: Date | string | null;
+    messageCount?: number | string;
+    firstMessage?: string | null;
+  }>;
 
-  for (const conversation of conversationRows) {
-    const messageRows = await db
-      .select({ role: messages.role, content: messages.content, createdAt: messages.createdAt })
-      .from(messages)
-      .where(eq(messages.conversationId, conversation.id))
-      .orderBy(asc(messages.createdAt));
+  return rows.map((row) => ({
+    id: row.id,
+    startedAt:
+      typeof row.startedAt === "string"
+        ? new Date(row.startedAt).toISOString()
+        : serializeDate(row.startedAt),
+    messageCount: Number(row.messageCount ?? 0),
+    firstMessage: row.firstMessage ?? null,
+  }));
+}
 
-    const firstUserMessage = messageRows.find((m) => m.role === "user")?.content ?? null;
+export async function deleteConversation(conversationId: string, authHeader: string | undefined) {
+  const authorizationHeader = await getAuthorizedHeader(authHeader);
 
-    result.push({
-      id: conversation.id,
-      startedAt: serializeDate(conversation.startedAt),
-      messageCount: messageRows.length,
-      firstMessage: firstUserMessage,
-    });
+  const conversation = await getConversation(conversationId);
+  if (!conversation) {
+    throw new Error("Conversation not found");
   }
 
-  return result;
+  await ensureAgentOwnership(conversation.agentId, authorizationHeader);
+
+  await db.delete(conversations).where(eq(conversations.id, conversationId));
 }
 
 export async function getMessages(conversationId: string, authHeader: string | undefined) {
-  await verifyAuthToken(authHeader);
-  const authorizationHeader = normalizeAuthorizationHeader(authHeader);
+  const authorizationHeader = await getAuthorizedHeader(authHeader);
 
   const conversation = await getConversation(conversationId);
   if (!conversation) {

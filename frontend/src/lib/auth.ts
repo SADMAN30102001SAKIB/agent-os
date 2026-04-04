@@ -1,6 +1,12 @@
 const TOKEN_KEY = "token";
 const TOKEN_COOKIE_KEY = "token";
 const TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
+const AUTH_EVENT = "agentos-auth-changed";
+
+function emitAuthChangeEvent(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(AUTH_EVENT));
+}
 
 function readTokenFromCookie(): string | null {
   if (typeof document === "undefined") return null;
@@ -44,11 +50,13 @@ export function getToken(): string | null {
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token);
   writeTokenCookie(token);
+  emitAuthChangeEvent();
 }
 
 export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
   clearTokenCookie();
+  emitAuthChangeEvent();
 }
 
 export function isAuthenticated(): boolean {

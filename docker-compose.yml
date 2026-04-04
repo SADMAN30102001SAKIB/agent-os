@@ -21,6 +21,7 @@ services:
     environment:
       - PORT=8082
       - AUTH_SERVICE_URL=http://auth-service:8081
+      - CHAT_SERVICE_URL=http://chat-service:8083
     networks:
       - app-network
     depends_on:

@@ -1,26 +1,69 @@
 "use client";
 
-import { useTheme } from "next-themes";
 import { Sun, Moon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
-export function ThemeToggle() {
-  const { setTheme, resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
+type ThemeMode = "dark" | "light";
 
-  // Avoid hydration mismatch by waiting for mount
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setMounted(true), []);
+const THEME_KEY = "theme";
+const THEME_EVENT = "agentos-theme-changed";
 
-  if (!mounted) {
-    return <div className="bg-bg-card border-border h-10 w-10 rounded-full border" />;
+function getThemeServerSnapshot(): ThemeMode {
+  return "dark";
+}
+
+function getThemeSnapshot(): ThemeMode {
+  if (typeof window === "undefined") {
+    return "dark";
   }
 
-  const isDark = resolvedTheme === "dark";
+  const stored = localStorage.getItem(THEME_KEY);
+  if (stored === "light" || stored === "dark") {
+    return stored;
+  }
+
+  return document.documentElement.classList.contains("dark") ? "dark" : "light";
+}
+
+function subscribeTheme(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  const handler = () => onStoreChange();
+  window.addEventListener("storage", handler);
+  window.addEventListener(THEME_EVENT, handler);
+
+  return () => {
+    window.removeEventListener("storage", handler);
+    window.removeEventListener(THEME_EVENT, handler);
+  };
+}
+
+function applyTheme(theme: ThemeMode) {
+  if (typeof document === "undefined") return;
+  document.documentElement.classList.toggle("dark", theme === "dark");
+}
+
+export function ThemeToggle() {
+  const theme = useSyncExternalStore(subscribeTheme, getThemeSnapshot, getThemeServerSnapshot);
+
+  const isDark = theme === "dark";
+
+  useEffect(() => {
+    applyTheme(theme);
+  }, [theme]);
+
+  function onToggleTheme() {
+    const nextTheme: ThemeMode = isDark ? "light" : "dark";
+    applyTheme(nextTheme);
+    localStorage.setItem(THEME_KEY, nextTheme);
+    window.dispatchEvent(new Event(THEME_EVENT));
+  }
 
   return (
     <button
-      onClick={() => setTheme(isDark ? "light" : "dark")}
+      onClick={onToggleTheme}
       className="bg-bg-card border-border text-text-secondary hover:text-accent hover:border-accent rounded-full border p-2.5 transition-all duration-200"
       aria-label="Toggle dark mode"
     >

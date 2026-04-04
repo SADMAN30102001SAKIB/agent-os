@@ -4,6 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 
 const CHAT_SERVICE_URL = process.env.CHAT_SERVICE_URL ?? "http://localhost:8083";
+const INTERNAL_SERVICE_TOKEN = process.env.INTERNAL_SERVICE_TOKEN?.trim();
 
 type AgentRow = typeof agents.$inferSelect;
 
@@ -135,6 +136,29 @@ export async function getAgentPublic(agentId: string) {
   };
 }
 
+export async function updateAgent(agentId: string, userId: string, data: AgentInput) {
+  const normalized = normalizeCreateInput(data);
+
+  const updated = await db
+    .update(agents)
+    .set({
+      name: normalized.name,
+      systemPrompt: normalized.systemPrompt,
+      temperature: normalized.temperature.toFixed(2),
+      model: normalized.model,
+      webhookUrl: normalized.webhookUrl,
+    })
+    .where(and(eq(agents.id, agentId), eq(agents.userId, userId)))
+    .returning();
+
+  const row = updated[0];
+  if (!row) {
+    throw new Error("Agent not found");
+  }
+
+  return toAgentDto(row);
+}
+
 export async function deleteAgent(agentId: string, userId: string) {
   const deleted = await db
     .delete(agents)
@@ -150,7 +174,9 @@ export async function getAnalytics(agentId: string, userId: string) {
   // Ownership check first, then fetch analytics from chat-service.
   await getAgent(agentId, userId);
 
-  const res = await fetch(`${CHAT_SERVICE_URL}/internal/agents/${agentId}/analytics`);
+  const res = await fetch(`${CHAT_SERVICE_URL}/internal/agents/${agentId}/analytics`, {
+    headers: INTERNAL_SERVICE_TOKEN ? { "x-internal-token": INTERNAL_SERVICE_TOKEN } : undefined,
+  });
   if (!res.ok) {
     throw new Error("Failed to fetch analytics");
   }

@@ -6,7 +6,12 @@ import { eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 
-const JWT_SECRET = process.env.JWT_SECRET ?? "dev-secret";
+const JWT_SECRET = process.env.JWT_SECRET?.trim();
+const EFFECTIVE_JWT_SECRET = JWT_SECRET || "dev-secret";
+
+if (!JWT_SECRET && process.env.NODE_ENV === "production") {
+  throw new Error("JWT_SECRET must be set in production");
+}
 
 type AuthTokenPayload = {
   userId: string;
@@ -19,6 +24,10 @@ function normalizeEmail(email: string): string {
 
 function hashApiKey(rawKey: string): string {
   return createHash("sha256").update(rawKey).digest("hex");
+}
+
+function signAuthToken(payload: AuthTokenPayload): string {
+  return jwt.sign(payload, EFFECTIVE_JWT_SECRET, { expiresIn: "7d" });
 }
 
 export async function signup(email: string, password: string) {
@@ -51,9 +60,7 @@ export async function signup(email: string, password: string) {
     throw new Error("Failed to create user");
   }
 
-  const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
-    expiresIn: "7d",
-  });
+  const token = signAuthToken({ userId: user.id, email: user.email });
 
   return { token };
 }
@@ -82,15 +89,13 @@ export async function login(email: string, password: string) {
     throw new Error("Invalid credentials");
   }
 
-  const token = jwt.sign({ userId: user.id, email: user.email }, JWT_SECRET, {
-    expiresIn: "7d",
-  });
+  const token = signAuthToken({ userId: user.id, email: user.email });
 
   return { token };
 }
 
 export async function verifyToken(token: string) {
-  const payload = jwt.verify(token, JWT_SECRET) as AuthTokenPayload;
+  const payload = jwt.verify(token, EFFECTIVE_JWT_SECRET) as AuthTokenPayload;
 
   if (!payload?.userId || !payload?.email) {
     throw new Error("Invalid token payload");

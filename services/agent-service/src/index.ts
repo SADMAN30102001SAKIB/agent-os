@@ -1,15 +1,12 @@
-import dotenv from "dotenv";
-import path from "node:path";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { logger } from "hono/logger";
 import agentRoutes from "./modules/agent/routes";
 import apikeyRoutes from "./modules/agent/apikey-routes";
+import { loadEnv } from "./lib/env";
 
-// Prefer root .env for monorepo scripts; keep local .env as fallback/override.
-dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
-dotenv.config();
+loadEnv();
 
 const app = new Hono();
 

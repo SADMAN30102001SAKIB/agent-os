@@ -68,6 +68,19 @@ agentRoutes.get("/:id", async (c) => {
   }
 });
 
+// PUT /agents/:id
+agentRoutes.put("/:id", async (c) => {
+  try {
+    const userId = await getUserId(c.req.header("Authorization"));
+    const body = await c.req.json();
+    const data = await agentService.updateAgent(c.req.param("id"), userId, body);
+    return c.json({ data });
+  } catch (err) {
+    const error = err instanceof Error ? err.message : "Unknown error";
+    return c.json({ error }, 400);
+  }
+});
+
 // DELETE /agents/:id
 agentRoutes.delete("/:id", async (c) => {
   try {

@@ -43,6 +43,19 @@ function getAuthHeader(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+function parseErrorFromBody(raw: string): string {
+  if (!raw) {
+    return "Request failed";
+  }
+
+  try {
+    const json = JSON.parse(raw) as { error?: string; message?: string };
+    return json.error ?? json.message ?? "Request failed";
+  } catch {
+    return raw.trim() || "Request failed";
+  }
+}
+
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     ...options,
@@ -54,13 +67,122 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   });
 
   const raw = await res.text();
-  const json = raw ? (JSON.parse(raw) as { data?: T; error?: string }) : {};
+  let json: { data?: T; error?: string; message?: string } = {};
+
+  if (raw) {
+    try {
+      json = JSON.parse(raw) as { data?: T; error?: string; message?: string };
+    } catch {
+      if (!res.ok) {
+        throw new Error(parseErrorFromBody(raw));
+      }
+
+      throw new Error("Invalid JSON response from server");
+    }
+  }
 
   if (!res.ok) {
-    throw new Error(json.error ?? "Request failed");
+    throw new Error(json.error ?? json.message ?? parseErrorFromBody(raw));
   }
 
   return json.data as T;
+}
+
+async function consumeChatStream(
+  response: Response,
+  onToken?: (token: string) => void,
+): Promise<{ reply: string; conversationId: string }> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("Streaming is not supported by this browser");
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let donePayload: { reply: string; conversationId: string } | null = null;
+
+  const processEvent = (rawEvent: string) => {
+    if (!rawEvent.trim()) {
+      return;
+    }
+
+    let event = "message";
+    const dataLines: string[] = [];
+
+    for (const line of rawEvent.split("\n")) {
+      if (line.startsWith("event:")) {
+        event = line.slice("event:".length).trim();
+      }
+
+      if (line.startsWith("data:")) {
+        dataLines.push(line.slice("data:".length).trim());
+      }
+    }
+
+    const payloadText = dataLines.join("\n");
+    if (!payloadText) {
+      return;
+    }
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(payloadText) as Record<string, unknown>;
+    } catch {
+      return;
+    }
+
+    if (event === "token") {
+      const token = typeof payload.token === "string" ? payload.token : "";
+      if (token) {
+        onToken?.(token);
+      }
+      return;
+    }
+
+    if (event === "done") {
+      const reply = typeof payload.reply === "string" ? payload.reply : "";
+      const conversationId =
+        typeof payload.conversationId === "string" ? payload.conversationId : "";
+
+      if (conversationId) {
+        donePayload = { reply, conversationId };
+      }
+      return;
+    }
+
+    if (event === "error") {
+      const message = typeof payload.message === "string" ? payload.message : "Request failed";
+      throw new Error(message);
+    }
+  };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      buffer += decoder.decode();
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+
+    let separatorIndex = buffer.indexOf("\n\n");
+    while (separatorIndex !== -1) {
+      const rawEvent = buffer.slice(0, separatorIndex);
+      buffer = buffer.slice(separatorIndex + 2);
+      processEvent(rawEvent);
+      separatorIndex = buffer.indexOf("\n\n");
+    }
+  }
+
+  if (buffer.trim()) {
+    processEvent(buffer);
+  }
+
+  if (!donePayload) {
+    throw new Error("Stream ended before completion");
+  }
+
+  return donePayload;
 }
 
 function normalizeAgent(raw: Record<string, unknown>): Agent {
@@ -143,10 +265,24 @@ export const agentApi = {
       body: JSON.stringify(data),
     }).then(normalizeAgent),
 
+  update: (
+    id: string,
+    data: {
+      name: string;
+      systemPrompt: string;
+      temperature: number;
+      model: string;
+      webhookUrl?: string;
+    },
+  ) =>
+    request<Record<string, unknown>>(`${AGENT_URL}/agents/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    }).then(normalizeAgent),
+
   delete: (id: string) =>
     request<void>(`${AGENT_URL}/agents/${id}`, {
       method: "DELETE",
-      headers: { ...getAuthHeader() },
     }),
 
   getAnalytics: (id: string) =>
@@ -161,16 +297,59 @@ export const agentApi = {
 
 // Chat Service
 export const chatApi = {
-  sendMessage: (agentId: string, message: string, conversationId?: string, apiKey?: string) =>
+  enhancePrompt: (name: string, systemPrompt: string) =>
+    request<{ prompt: string; model: string }>(`${CHAT_URL}/prompt/enhance`, {
+      method: "POST",
+      body: JSON.stringify({ name, systemPrompt }),
+    }),
+
+  sendMessage: (
+    agentId: string,
+    message: string,
+    conversationId?: string,
+    apiKey?: string,
+    showReasoning = false,
+  ) =>
     request<{ reply: string; conversationId: string }>(`${CHAT_URL}/chat`, {
       method: "POST",
       headers: apiKey ? { "x-api-key": apiKey } : undefined,
-      body: JSON.stringify({ agentId, message, conversationId }),
+      body: JSON.stringify({ agentId, message, conversationId, showReasoning }),
     }),
+
+  sendMessageStream: async (
+    agentId: string,
+    message: string,
+    conversationId?: string,
+    apiKey?: string,
+    onToken?: (token: string) => void,
+    showReasoning = false,
+  ) => {
+    const res = await fetch(`${CHAT_URL}/chat/stream`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getAuthHeader(),
+        ...(apiKey ? { "x-api-key": apiKey } : {}),
+      },
+      body: JSON.stringify({ agentId, message, conversationId, showReasoning }),
+    });
+
+    if (!res.ok) {
+      const raw = await res.text();
+      throw new Error(parseErrorFromBody(raw));
+    }
+
+    return consumeChatStream(res, onToken);
+  },
 
   getConversations: (agentId: string) =>
     request<Conversation[]>(`${CHAT_URL}/conversations/${agentId}`),
 
   getMessages: (conversationId: string) =>
     request<Message[]>(`${CHAT_URL}/conversations/${conversationId}/messages`),
+
+  deleteConversation: (conversationId: string) =>
+    request<void>(`${CHAT_URL}/conversations/${conversationId}`, {
+      method: "DELETE",
+    }),
 };

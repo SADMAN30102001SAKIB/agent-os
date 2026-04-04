@@ -21,7 +21,9 @@ Instead of a monolith, we’ve split the system into three specialized "islands"
 
 ```bash
 cp .env.example .env
-# Fill in your NeonDB DATABASE_URL and OpenRouter OPENROUTER_API_KEY
+# Fill in your NeonDB DATABASE_URL and provider keys:
+# - OPENROUTER_API_KEY for OpenRouter models
+# - GOOGLE_API_KEY for Google AI Studio models
 ```
 
 **2. Synchronize** (Tip: If you don't have Node.js, install it first)
@@ -45,7 +47,7 @@ npm run dev
 This repo is 100% container-native. Anyone with Docker installed can run the entire platform without needing Node.js:
 
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 ---

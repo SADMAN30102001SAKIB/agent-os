@@ -1,0 +1,16 @@
+feat: comprehensive architecture and UI overhaul
+
+Frontend Updates:
+- Revamped the chat interface to a full-viewport layout
+- Fixed light mode visibility by configuring Tailwind v4 class-based custom variants
+- Upgraded dashboard notifications from inline chips to floating toasts
+- Added user API guide module
+
+Backend Service Updates (Agent, Auth, Chat):
+- Introduced centralized environment validation (env.ts) across all microservices
+- Updated database schemas, routes, and migrations
+- Integrated new LLM processing workflows
+
+Infrastructure & Documentation:
+- Added comprehensive examples for API keys and embedded widgets
+- Updated docker-compose.yml and project specifications (SPEC.md)

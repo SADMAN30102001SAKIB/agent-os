@@ -32,7 +32,7 @@ One npm monorepo with workspaces, three separate Hono apps. Each runs on its own
 │   ├── agent-service/     (port 8082)
 │   └── chat-service/      (port 8083)
 ├── frontend/              (port 3000)
-├── docker-compose.yml
+├── docker compose.yml
 ├── .env.example
 ├── package.json
 └── README.md
@@ -409,7 +409,7 @@ A chat bubble UI. Show agent name at top. Message thread in the middle. Input at
 
 ## Docker Setup
 
-Each service has its own `Dockerfile`. Root has `docker-compose.yml`.
+Each service has its own `Dockerfile`. Root has `docker compose.yml`.
 
 ### Service Dockerfile pattern (same for all 3):
 
@@ -437,7 +437,7 @@ ENV NODE_ENV=production
 CMD ["npm", "start"]
 ```
 
-### docker-compose.yml:
+### docker compose.yml:
 
 ```yaml
 services:
@@ -479,7 +479,7 @@ services:
 
 ## Environment Variables
 
-Single `.env` at root (shared by docker-compose). Each service reads only what it needs.
+Single `.env` at root (shared by docker compose). Each service reads only what it needs.
 
 ```env
 # Database (shared — all services hit same NeonDB)

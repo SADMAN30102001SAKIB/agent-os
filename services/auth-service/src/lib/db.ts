@@ -1,11 +1,9 @@
-import dotenv from "dotenv";
-import path from "node:path";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as schema from "../modules/auth/schema";
+import { loadEnv } from "./env";
 
-dotenv.config({ path: path.resolve(process.cwd(), "../../.env") });
-dotenv.config();
+loadEnv();
 
 if (!process.env.DATABASE_URL) {
   throw new Error("DATABASE_URL is not set. Check your .env file.");
