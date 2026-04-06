@@ -128,6 +128,7 @@ export async function getAgentPublic(agentId: string) {
   const data = toAgentDto(row);
   return {
     id: data.id,
+    userId: data.userId,
     name: data.name,
     systemPrompt: data.systemPrompt,
     temperature: data.temperature,

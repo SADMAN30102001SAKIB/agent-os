@@ -5,7 +5,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
-import { oneDark } from "react-syntax-highlighter/dist/esm/styles/prism";
+import { prism, vscDarkPlus } from "react-syntax-highlighter/dist/cjs/styles/prism";
+import { useAppTheme } from "@/components/ThemeToggle";
 import remarkGfm from "remark-gfm";
 import { Agent, Conversation, Message, agentApi, chatApi } from "@/lib/api";
 import { clearToken, isAuthenticated } from "@/lib/auth";
@@ -103,16 +104,16 @@ const markdownComponents: Components = {
   ol: ({ children }) => <ol className="mb-2 list-decimal pl-5 last:mb-0">{children}</ol>,
   li: ({ children }) => <li className="mb-1 last:mb-0">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="text-text-secondary mb-2 border-l-2 border-white/25 pl-3 italic last:mb-0">
+    <blockquote className="text-text-secondary mb-2 border-l-2 border-black/20 pl-3 italic last:mb-0 dark:border-white/25">
       {children}
     </blockquote>
   ),
   table: ({ children }) => (
-    <div className="mb-2 overflow-x-auto rounded-md border border-white/10 last:mb-0">
+    <div className="mb-2 overflow-x-auto rounded-md border border-black/10 last:mb-0 dark:border-white/10">
       <table className="w-full border-collapse text-xs">{children}</table>
     </div>
   ),
-  thead: ({ children }) => <thead className="bg-white/8">{children}</thead>,
+  thead: ({ children }) => <thead className="bg-black/5 dark:bg-white/10">{children}</thead>,
   tbody: ({ children }) => <tbody>{children}</tbody>,
   tr: ({ children }) => <tr className="border-border border-t first:border-t-0">{children}</tr>,
   th: ({ children }) => (
@@ -129,46 +130,52 @@ const markdownComponents: Components = {
       {children}
     </a>
   ),
-  code: ({ className, children }) => {
-    const content = String(children ?? "").replace(/\n$/, "");
-    const languageMatch = /language-([\w-]+)/.exec(className || "");
-    const language = languageMatch?.[1];
-    const isBlock = Boolean(language) || content.includes("\n");
-
-    if (!isBlock) {
-      return (
-        <code className="rounded bg-black/25 px-1 py-0.5 font-mono text-[0.85em]">{content}</code>
-      );
-    }
-
-    if (language) {
-      return (
-        <SyntaxHighlighter
-          language={language}
-          style={oneDark}
-          PreTag="div"
-          customStyle={{
-            marginTop: "0.5rem",
-            marginBottom: "0.5rem",
-            borderRadius: "0.5rem",
-            border: "1px solid rgba(255, 255, 255, 0.12)",
-            fontSize: "0.75rem",
-            lineHeight: 1.5,
-            padding: "0.875rem",
-          }}
-        >
-          {content}
-        </SyntaxHighlighter>
-      );
-    }
-
-    return (
-      <pre className="mt-2 overflow-x-auto rounded-md border border-white/10 bg-black/20 p-3 text-xs">
-        <code className={className}>{content}</code>
-      </pre>
-    );
-  },
+  code: CodeRenderer,
 };
+
+function CodeRenderer({ className, children }: { className?: string; children?: React.ReactNode }) {
+  const themeToggle = useAppTheme();
+  const syntaxTheme = themeToggle === "dark" ? vscDarkPlus : prism;
+  const content = String(children ?? "").replace(/\n$/, "");
+  const languageMatch = /language-([\w-]+)/.exec(className || "");
+  const language = languageMatch?.[1];
+  const isBlock = Boolean(language) || content.includes("\n");
+
+  if (!isBlock) {
+    return (
+      <code className="rounded bg-black/10 px-1 py-0.5 font-mono text-[0.85em] dark:bg-black/25">
+        {content}
+      </code>
+    );
+  }
+
+  if (language) {
+    return (
+      <SyntaxHighlighter
+        language={language}
+        style={syntaxTheme}
+        PreTag="div"
+        customStyle={{
+          marginTop: "0.5rem",
+          marginBottom: "0.5rem",
+          borderRadius: "0.5rem",
+          border: "1px solid rgba(255, 255, 255, 0.12)",
+          fontSize: "0.75rem",
+          lineHeight: 1.5,
+          padding: "0.875rem",
+        }}
+      >
+        {content}
+      </SyntaxHighlighter>
+    );
+  }
+
+  return (
+    <pre className="mt-2 overflow-x-auto rounded-md border border-black/10 bg-black/5 p-3 text-xs dark:border-white/10 dark:bg-black/20">
+      <code className={className}>{content}</code>
+    </pre>
+  );
+}
 
 function formatConversationTime(value: string | null | undefined): string {
   if (!value) {
@@ -366,8 +373,9 @@ export default function AgentDetailPage() {
 
   return (
     <>
+      <div className="dash-mesh-bg" aria-hidden />
       <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <section className="relative mb-6 overflow-hidden rounded-2xl border border-white/10 bg-linear-to-br from-[#111a2f] via-[#0f172a] to-[#0b1426] p-5 shadow-[0_18px_40px_rgba(0,0,0,.24)] sm:p-6">
+        <section className="dash-card relative mb-6 p-5 sm:p-6">
           <div className="pointer-events-none absolute -top-12 -right-14 h-44 w-44 rounded-full bg-white/6 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 -left-20 h-52 w-52 rounded-full bg-sky-400/7 blur-3xl" />
           <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-white/25 to-transparent" />
@@ -390,10 +398,7 @@ export default function AgentDetailPage() {
 
         <section className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {analyticsCards.map((card) => (
-            <article
-              key={card.title}
-              className="relative overflow-hidden rounded-xl border border-white/10 bg-[#0d1729]/78 p-5 backdrop-blur-sm"
-            >
+            <article key={card.title} className="dash-card relative p-5">
               <div className={`absolute inset-x-0 top-0 h-px bg-linear-to-r ${card.accentClass}`} />
               <p className="text-text-muted relative text-xs tracking-wide uppercase">
                 {card.title}
@@ -407,7 +412,7 @@ export default function AgentDetailPage() {
           ))}
         </section>
 
-        <section className="bg-bg-card rounded-2xl border border-white/10 p-4 sm:p-6">
+        <section className="dash-card p-4 sm:p-6">
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold sm:text-xl">Chat Threads</h2>
@@ -415,7 +420,7 @@ export default function AgentDetailPage() {
                 Open any thread in a focused modal chat view.
               </p>
             </div>
-            <span className="text-text-secondary rounded-full border border-white/10 px-3 py-1 text-xs">
+            <span className="text-text-secondary rounded-full border border-black/10 px-3 py-1 text-xs dark:border-white/10">
               {threadCountLabel}
             </span>
           </div>
@@ -428,7 +433,7 @@ export default function AgentDetailPage() {
               <div className="bg-border/40 h-30 animate-pulse rounded-lg" />
             </div>
           ) : conversations.length === 0 ? (
-            <p className="text-text-muted rounded-lg border border-dashed border-white/15 px-4 py-6 text-center text-sm">
+            <p className="text-text-muted rounded-lg border border-dashed border-black/15 px-4 py-6 text-center text-sm dark:border-white/15">
               No conversations yet.
             </p>
           ) : (
@@ -438,12 +443,14 @@ export default function AgentDetailPage() {
 
                 return (
                   <li key={conversation.id}>
-                    <button
+                    <div
                       onClick={() => void onOpenConversation(conversation)}
-                      className={`group h-full w-full rounded-xl border p-4 text-left transition-all ${
+                      role="button"
+                      tabIndex={0}
+                      className={`group h-full w-full cursor-pointer rounded-xl border p-4 text-left transition-all ${
                         isSelected
                           ? "border-accent/50 bg-accent-light/30"
-                          : "hover:border-accent/35 border-white/10 bg-black/10 hover:bg-white/3"
+                          : "hover:border-accent/35 border-black/5 bg-black/5 dark:border-black/10 dark:border-white/10 dark:bg-black/10 dark:hover:bg-white/5"
                       }`}
                     >
                       <div className="mb-2 flex items-center justify-between gap-2">
@@ -464,20 +471,16 @@ export default function AgentDetailPage() {
                           {conversation.messageCount} messages
                         </span>
                         <div className="flex items-center gap-3">
-                          <span
+                          <button
                             onClick={(e) => void onDeleteConversation(e, conversation)}
-                            role="button"
-                            tabIndex={0}
-                            className="text-red-400 opacity-0 transition-opacity group-hover:opacity-100 hover:underline"
+                            className="dash-delete-btn opacity-0 transition-opacity group-hover:opacity-100"
                           >
                             Delete
-                          </span>
-                          <span className="text-accent font-semibold group-hover:underline">
-                            Open thread
-                          </span>
+                          </button>
+                          <span className="dash-ghost-btn px-3 py-1 text-[11px]">Open thread</span>
                         </div>
                       </div>
-                    </button>
+                    </div>
                   </li>
                 );
               })}
@@ -495,7 +498,7 @@ export default function AgentDetailPage() {
             className="absolute inset-0 bg-black/70 backdrop-blur-sm"
           />
 
-          <section className="bg-bg-card relative z-10 flex h-5/6 w-full flex-col overflow-hidden rounded-t-2xl border border-white/10 shadow-2xl sm:max-w-5xl sm:rounded-2xl">
+          <section className="dash-card relative z-10 flex h-[85vh] w-full flex-col overflow-hidden !rounded-b-none shadow-2xl sm:max-w-5xl sm:!rounded-b-2xl">
             <header className="border-border bg-bg/70 flex items-center justify-between gap-3 border-b px-4 py-3 sm:px-6">
               <div className="min-w-0">
                 <p className="text-text-muted text-[11px] tracking-wider uppercase">Conversation</p>
@@ -507,11 +510,7 @@ export default function AgentDetailPage() {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={closeThreadModal}
-                className="text-text-secondary hover:text-text-primary rounded-sm border border-white/15 px-3 py-1.5 text-xs font-medium transition-colors"
-              >
+              <button type="button" onClick={closeThreadModal} className="dash-ghost-btn">
                 Close
               </button>
             </header>
@@ -538,7 +537,7 @@ export default function AgentDetailPage() {
                       key={message.id}
                       className={`rounded-xl border px-4 py-3 text-sm leading-relaxed ${
                         message.role === "assistant"
-                          ? "border-white/10 bg-black/10"
+                          ? "border-black/10 bg-black/5 dark:border-black/10 dark:border-white/10 dark:bg-black/10"
                           : "border-accent/40 bg-accent-light/25 ml-auto"
                       }`}
                     >
@@ -561,7 +560,7 @@ export default function AgentDetailPage() {
                             return (
                               <div className="space-y-2">
                                 {sections.reasoning ? (
-                                  <details className="overflow-hidden rounded-md border border-white/10 bg-black/15">
+                                  <details className="overflow-hidden rounded-md border border-black/10 bg-black/5 dark:border-black/10 dark:border-white/10 dark:bg-black/15">
                                     <summary className="text-text-secondary hover:text-text-primary flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium transition-colors [&::-webkit-details-marker]:hidden">
                                       <span className="inline-flex items-center gap-2">
                                         <span className="bg-accent inline-block h-1.5 w-1.5 rounded-full" />
@@ -571,7 +570,7 @@ export default function AgentDetailPage() {
                                         Summary
                                       </span>
                                     </summary>
-                                    <div className="border-t border-white/10 px-3 py-2">
+                                    <div className="border-t border-black/10 px-3 py-2 dark:border-black/10 dark:border-white/10">
                                       <ReactMarkdown
                                         remarkPlugins={[remarkGfm]}
                                         components={markdownComponents}

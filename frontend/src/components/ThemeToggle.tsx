@@ -12,7 +12,7 @@ function getThemeServerSnapshot(): ThemeMode {
   return "dark";
 }
 
-function getThemeSnapshot(): ThemeMode {
+export function getThemeSnapshot(): ThemeMode {
   if (typeof window === "undefined") {
     return "dark";
   }
@@ -25,7 +25,7 @@ function getThemeSnapshot(): ThemeMode {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
-function subscribeTheme(onStoreChange: () => void): () => void {
+export function subscribeTheme(onStoreChange: () => void): () => void {
   if (typeof window === "undefined") {
     return () => {};
   }
@@ -43,6 +43,10 @@ function subscribeTheme(onStoreChange: () => void): () => void {
 function applyTheme(theme: ThemeMode) {
   if (typeof document === "undefined") return;
   document.documentElement.classList.toggle("dark", theme === "dark");
+}
+
+export function useAppTheme() {
+  return useSyncExternalStore(subscribeTheme, getThemeSnapshot, getThemeServerSnapshot);
 }
 
 export function ThemeToggle() {
@@ -64,7 +68,7 @@ export function ThemeToggle() {
   return (
     <button
       onClick={onToggleTheme}
-      className="bg-bg-card border-border text-text-secondary hover:text-accent hover:border-accent rounded-full border p-2.5 transition-all duration-200"
+      className="bg-bg-card border-border text-text-secondary hover:text-accent hover:border-accent cursor-pointer rounded-full border p-2.5 transition-all duration-200"
       aria-label="Toggle dark mode"
     >
       {isDark ? <Sun size={20} /> : <Moon size={20} />}

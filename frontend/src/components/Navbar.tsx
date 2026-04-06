@@ -73,7 +73,7 @@ export function Navbar() {
           {showSignOut ? (
             <button
               onClick={onSignOut}
-              className="border-border text-text-secondary hover:text-text-primary rounded-sm border px-3 py-1.5 text-sm"
+              className="border-border text-text-secondary hover:text-text-primary cursor-pointer rounded-sm border px-3 py-1.5 text-sm"
             >
               Sign out
             </button>

@@ -1,10 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { useAppTheme } from "@/components/ThemeToggle";
+import { Prism as SyntaxHighlighter } from "react-syntax-highlighter";
+import { prism, vscDarkPlus } from "react-syntax-highlighter/dist/cjs/styles/prism";
 
 type Language = "curl" | "python" | "node";
 type EndpointMode = "chat" | "stream";
+const langMap: Record<Language, string> = { curl: "bash", python: "python", node: "javascript" };
 const CHAT_BASE_URL = process.env.NEXT_PUBLIC_CHAT_URL ?? "http://localhost:8083";
 
 const languageLabels: Record<Language, string> = {
@@ -145,6 +149,14 @@ export default function ApiGuidePage() {
   const [endpointMode, setEndpointMode] = useState<EndpointMode>("chat");
   const [language, setLanguage] = useState<Language>("curl");
   const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
+  const theme = useAppTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const handle = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(handle);
+  }, []);
+  const isDark = theme === "dark";
+  const syntaxTheme = !mounted || isDark ? vscDarkPlus : prism;
 
   const activeSnippet = useMemo(() => snippets[endpointMode][language], [endpointMode, language]);
 
@@ -160,197 +172,231 @@ export default function ApiGuidePage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-6xl overflow-x-clip px-4 py-6 sm:px-6 sm:py-10">
-      <section className="api-guide-fade-up relative w-full min-w-0 overflow-hidden rounded-2xl border border-white/10 bg-linear-to-br from-[#111a2c] via-[#0d1422] to-[#0a1020] p-4 shadow-[0_18px_60px_rgba(0,0,0,.35)] sm:p-6 md:p-8">
-        <div className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-cyan-400/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-fuchsia-500/10 blur-3xl" />
+    <>
+      <div className="dash-mesh-bg" aria-hidden />
+      <main className="mx-auto w-full max-w-6xl overflow-x-clip px-4 py-6 sm:px-6 sm:py-10">
+        <section className="api-guide-fade-up dash-card w-full min-w-0 p-4 sm:p-6 md:p-8">
+          <div className="pointer-events-none absolute -top-20 -right-20 h-56 w-56 rounded-full bg-cyan-400/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-20 -left-20 h-56 w-56 rounded-full bg-fuchsia-500/10 blur-3xl" />
 
-        <div className="relative flex flex-col items-start gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div className="min-w-0">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-400/10 px-3 py-1 text-xs text-cyan-200">
-              Developer Portal
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">API Key Guide</h1>
-            <p className="text-text-secondary mt-2 max-w-2xl text-sm leading-7 sm:text-[15px]">
-              Everything needed to integrate AgentOS quickly: auth header, request/response
-              contracts, streaming format, and production-ready examples.
-            </p>
-          </div>
-
-          <Link
-            href="/dashboard"
-            className="border-border text-text-secondary hover:text-text-primary w-full rounded-sm border px-3 py-2 text-center text-sm sm:w-auto"
-          >
-            Back to Dashboard
-          </Link>
-        </div>
-
-        <div className="relative mt-6 grid gap-3 md:grid-cols-3">
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <p className="text-xs tracking-wide text-cyan-200/90 uppercase">Base URL</p>
-            <p className="mt-2 text-sm font-medium">{CHAT_BASE_URL}</p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <p className="text-xs tracking-wide text-cyan-200/90 uppercase">Auth Header</p>
-            <p className="mt-2 text-sm font-medium">x-api-key: YOUR_API_KEY</p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4">
-            <p className="text-xs tracking-wide text-cyan-200/90 uppercase">Formats</p>
-            <p className="mt-2 text-sm font-medium">JSON + SSE</p>
-          </div>
-        </div>
-      </section>
-
-      <section className="api-guide-fade-up mt-6 grid w-full min-w-0 gap-6 lg:grid-cols-[1.3fr_0.7fr]">
-        <div className="w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1422] p-4 shadow-[0_8px_26px_rgba(0,0,0,.3)] sm:p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">Request Builder</h2>
-            <span className="rounded-full border border-fuchsia-300/20 bg-fuchsia-400/10 px-3 py-1 text-xs text-fuchsia-200">
-              {endpointMode === "chat" ? "POST /chat" : "POST /chat/stream"}
-            </span>
-          </div>
-
-          <div className="mb-4 flex flex-wrap gap-2">
-            <button
-              onClick={() => setEndpointMode("chat")}
-              className={`rounded-md px-3 py-1.5 text-sm transition ${
-                endpointMode === "chat"
-                  ? "bg-accent text-white"
-                  : "text-text-secondary bg-white/5 hover:bg-white/10"
-              }`}
-            >
-              Non-stream
-            </button>
-            <button
-              onClick={() => setEndpointMode("stream")}
-              className={`rounded-md px-3 py-1.5 text-sm transition ${
-                endpointMode === "stream"
-                  ? "bg-accent text-white"
-                  : "text-text-secondary bg-white/5 hover:bg-white/10"
-              }`}
-            >
-              Streaming (SSE)
-            </button>
-          </div>
-
-          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(languageLabels) as Language[]).map((item) => (
-                <button
-                  key={item}
-                  onClick={() => setLanguage(item)}
-                  className={`rounded-md px-3 py-1.5 text-sm transition ${
-                    language === item
-                      ? "bg-white text-black"
-                      : "text-text-secondary bg-white/5 hover:bg-white/10"
-                  }`}
-                >
-                  {languageLabels[item]}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={() => copy(activeSnippet, `${languageLabels[language]} snippet copied`)}
-              className="text-accent hover:text-accent-hover w-full rounded-sm border border-white/10 px-3 py-1.5 text-xs sm:w-auto"
-            >
-              Copy Code
-            </button>
-          </div>
-
-          <pre className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl border border-white/10 bg-[#04070f] p-3 text-[11px] leading-6 sm:p-4 sm:text-xs">
-            {activeSnippet}
-          </pre>
-        </div>
-
-        <div className="w-full min-w-0 space-y-6">
-          <div className="w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1422] p-4 sm:p-5">
-            <h3 className="mb-3 text-base font-semibold">Quick Start</h3>
-            <div className="text-text-secondary space-y-3 text-sm">
-              <p>1. Generate key in Dashboard API Key card.</p>
-              <p>2. Pick endpoint: /chat or /chat/stream.</p>
-              <p>3. Send x-api-key header in your request.</p>
-              <p>4. Reuse conversationId to keep context.</p>
-            </div>
-          </div>
-
-          <div className="w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1422] p-4 sm:p-5">
-            <h3 className="mb-3 text-base font-semibold">Common Errors</h3>
-            <div className="grid gap-2 text-sm">
-              <div className="rounded-lg border border-red-400/20 bg-red-400/5 px-3 py-2">
-                400: Missing fields or invalid JSON
+          <div className="relative flex flex-col items-start gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-cyan-500/20 bg-cyan-500/10 px-3 py-1 text-xs text-cyan-700 dark:border-cyan-300/20 dark:bg-cyan-400/10 dark:text-cyan-200">
+                Developer Portal
               </div>
-              <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2">
-                401: Invalid API key
+              <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">API Key Guide</h1>
+              <p className="text-text-secondary mt-2 max-w-2xl text-sm leading-7 sm:text-[15px]">
+                Everything needed to integrate AgentOS quickly: auth header, request/response
+                contracts, streaming format, and production-ready examples.
+              </p>
+            </div>
+
+            <Link href="/dashboard" className="dash-ghost-btn w-full justify-center sm:w-auto">
+              Back to Dashboard
+            </Link>
+          </div>
+
+          <div className="relative mt-6 grid gap-3 md:grid-cols-3">
+            <div className="rounded-xl border border-black/10 bg-black/5 p-4 dark:border-white/10 dark:bg-white/5">
+              <p className="text-xs tracking-wide text-cyan-700 uppercase dark:text-cyan-200/90">
+                Base URL
+              </p>
+              <p className="mt-2 text-sm font-medium">{CHAT_BASE_URL}</p>
+            </div>
+            <div className="rounded-xl border border-black/10 bg-black/5 p-4 dark:border-white/10 dark:bg-white/5">
+              <p className="text-xs tracking-wide text-cyan-700 uppercase dark:text-cyan-200/90">
+                Auth Header
+              </p>
+              <p className="mt-2 text-sm font-medium">x-api-key: YOUR_API_KEY</p>
+            </div>
+            <div className="rounded-xl border border-black/10 bg-black/5 p-4 dark:border-white/10 dark:bg-white/5">
+              <p className="text-xs tracking-wide text-cyan-700 uppercase dark:text-cyan-200/90">
+                Formats
+              </p>
+              <p className="mt-2 text-sm font-medium">JSON + SSE</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="api-guide-fade-up mt-6 grid w-full min-w-0 gap-6 lg:grid-cols-[1.3fr_0.7fr]">
+          <div className="dash-card w-full min-w-0 p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold">Request Builder</h2>
+              <span className="rounded-full border border-fuchsia-500/20 bg-fuchsia-500/10 px-3 py-1 text-xs text-fuchsia-700 dark:border-fuchsia-300/20 dark:bg-fuchsia-400/10 dark:text-fuchsia-200">
+                {endpointMode === "chat" ? "POST /chat" : "POST /chat/stream"}
+              </span>
+            </div>
+
+            <div className="mb-4 flex flex-wrap gap-2">
+              <button
+                onClick={() => setEndpointMode("chat")}
+                className={`rounded-md px-3 py-1.5 text-sm transition ${
+                  endpointMode === "chat"
+                    ? "bg-accent text-white"
+                    : "text-text-secondary bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+                }`}
+              >
+                Non-stream
+              </button>
+              <button
+                onClick={() => setEndpointMode("stream")}
+                className={`rounded-md px-3 py-1.5 text-sm transition ${
+                  endpointMode === "stream"
+                    ? "bg-accent text-white"
+                    : "text-text-secondary bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+                }`}
+              >
+                Streaming (SSE)
+              </button>
+            </div>
+
+            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-2">
+                {(Object.keys(languageLabels) as Language[]).map((item) => (
+                  <button
+                    key={item}
+                    onClick={() => setLanguage(item)}
+                    className={`rounded-md px-3 py-1.5 text-sm transition ${
+                      language === item
+                        ? "bg-black text-white dark:bg-white dark:text-black"
+                        : "text-text-secondary bg-black/5 hover:bg-black/10 dark:bg-white/5 dark:hover:bg-white/10"
+                    }`}
+                  >
+                    {languageLabels[item]}
+                  </button>
+                ))}
               </div>
-              <div className="rounded-lg border border-sky-400/20 bg-sky-400/5 px-3 py-2">
-                404: Agent or conversation not found
+              <button
+                onClick={() => copy(activeSnippet, `${languageLabels[language]} snippet copied`)}
+                className="dash-ghost-btn w-full justify-center sm:w-auto"
+              >
+                Copy Code
+              </button>
+            </div>
+
+            <div className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl bg-black/5 p-3 text-[11px] ring-1 ring-black/5 sm:p-4 sm:text-xs dark:bg-black/40 dark:ring-white/10">
+              <SyntaxHighlighter
+                language={langMap[language]}
+                style={syntaxTheme}
+                customStyle={{ margin: 0, padding: 0, background: "transparent" }}
+                codeTagProps={{ style: { fontFamily: "inherit" } }}
+              >
+                {activeSnippet}
+              </SyntaxHighlighter>
+            </div>
+          </div>
+
+          <div className="w-full min-w-0 space-y-6">
+            <div className="dash-card w-full min-w-0 p-4 sm:p-5">
+              <h3 className="mb-3 text-base font-semibold">Quick Start</h3>
+              <div className="text-text-secondary space-y-3 text-sm">
+                <p>1. Generate key in Dashboard API Key card.</p>
+                <p>2. Pick endpoint: /chat or /chat/stream.</p>
+                <p>3. Send x-api-key header in your request.</p>
+                <p>4. Reuse conversationId to keep context.</p>
               </div>
             </div>
-          </div>
 
-          <div className="w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1422] p-4 sm:p-5">
-            <h3 className="mb-3 text-base font-semibold">Security Notes</h3>
-            <div className="text-text-secondary space-y-2 text-sm">
-              <p>Keep API keys in backend secrets, never in public client bundles.</p>
-              <p>Rotate immediately if leaked.</p>
-              <p>Use server-to-server calls for production workloads.</p>
+            <div className="dash-card w-full min-w-0 p-4 sm:p-5">
+              <h3 className="mb-3 text-base font-semibold">Common Errors</h3>
+              <div className="grid gap-2 text-sm">
+                <div className="rounded-lg border border-red-500/20 bg-red-200/20 px-3 py-2 text-red-800 dark:bg-red-400/5 dark:text-red-200">
+                  400: Missing fields or invalid JSON
+                </div>
+                <div className="rounded-lg border border-amber-500/20 bg-amber-200/20 px-3 py-2 text-amber-800 dark:bg-amber-400/5 dark:text-amber-200">
+                  401: Invalid API key
+                </div>
+                <div className="rounded-lg border border-sky-500/20 bg-sky-200/20 px-3 py-2 text-sky-800 dark:bg-sky-400/5 dark:text-sky-200">
+                  404: Agent or conversation not found
+                </div>
+              </div>
+            </div>
+
+            <div className="dash-card w-full min-w-0 p-4 sm:p-5">
+              <h3 className="mb-3 text-base font-semibold">Security Notes</h3>
+              <div className="text-text-secondary space-y-2 text-sm">
+                <p>Keep API keys in backend secrets, never in public client bundles.</p>
+                <p>Rotate immediately if leaked.</p>
+                <p>Use server-to-server calls for production workloads.</p>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="api-guide-fade-up mt-6 grid w-full min-w-0 gap-6 lg:grid-cols-2">
-        <div className="w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1422] p-4 shadow-[0_8px_26px_rgba(0,0,0,.3)] sm:p-5">
+        <section className="api-guide-fade-up mt-6 grid w-full min-w-0 gap-6 lg:grid-cols-2">
+          <div className="dash-card w-full min-w-0 p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Request Body</h2>
+              <button
+                onClick={() => copy(requestBody, "Request body copied")}
+                className="dash-ghost-btn"
+              >
+                Copy
+              </button>
+            </div>
+            <div className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl bg-black/5 p-3 text-[11px] ring-1 ring-black/5 sm:p-4 sm:text-xs dark:bg-black/40 dark:ring-white/10">
+              <SyntaxHighlighter
+                language="json"
+                style={syntaxTheme}
+                customStyle={{ margin: 0, padding: 0, background: "transparent" }}
+                codeTagProps={{ style: { fontFamily: "inherit" } }}
+              >
+                {requestBody}
+              </SyntaxHighlighter>
+            </div>
+          </div>
+
+          <div className="dash-card w-full min-w-0 p-4 sm:p-5">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-semibold">Response Body</h2>
+              <button
+                onClick={() => copy(responseBody, "Response body copied")}
+                className="dash-ghost-btn"
+              >
+                Copy
+              </button>
+            </div>
+            <div className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl bg-black/5 p-3 text-[11px] ring-1 ring-black/5 sm:p-4 sm:text-xs dark:bg-black/40 dark:ring-white/10">
+              <SyntaxHighlighter
+                language="json"
+                style={syntaxTheme}
+                customStyle={{ margin: 0, padding: 0, background: "transparent" }}
+                codeTagProps={{ style: { fontFamily: "inherit" } }}
+              >
+                {responseBody}
+              </SyntaxHighlighter>
+            </div>
+          </div>
+        </section>
+
+        <section className="api-guide-fade-up dash-card mt-6 w-full min-w-0 p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Request Body</h2>
+            <h2 className="text-base font-semibold">Streaming Event Format</h2>
             <button
-              onClick={() => copy(requestBody, "Request body copied")}
-              className="text-accent hover:text-accent-hover rounded-sm border border-white/10 px-3 py-1.5 text-xs"
+              onClick={() => copy(streamEvents, "Stream event format copied")}
+              className="dash-ghost-btn"
             >
               Copy
             </button>
           </div>
-          <pre className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl border border-white/10 bg-[#04070f] p-3 text-[11px] leading-6 sm:p-4 sm:text-xs">
-            {requestBody}
-          </pre>
-        </div>
-
-        <div className="w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1422] p-4 shadow-[0_8px_26px_rgba(0,0,0,.3)] sm:p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold">Response Body</h2>
-            <button
-              onClick={() => copy(responseBody, "Response body copied")}
-              className="text-accent hover:text-accent-hover rounded-sm border border-white/10 px-3 py-1.5 text-xs"
+          <div className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl bg-black/5 p-3 text-[11px] ring-1 ring-black/5 sm:p-4 sm:text-xs dark:bg-black/40 dark:ring-white/10">
+            <SyntaxHighlighter
+              language="http"
+              style={syntaxTheme}
+              customStyle={{ margin: 0, padding: 0, background: "transparent" }}
+              codeTagProps={{ style: { fontFamily: "inherit" } }}
             >
-              Copy
-            </button>
+              {streamEvents}
+            </SyntaxHighlighter>
           </div>
-          <pre className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl border border-white/10 bg-[#04070f] p-3 text-[11px] leading-6 sm:p-4 sm:text-xs">
-            {responseBody}
-          </pre>
-        </div>
-      </section>
+        </section>
 
-      <section className="api-guide-fade-up mt-6 w-full min-w-0 rounded-2xl border border-white/10 bg-[#0d1422] p-4 shadow-[0_8px_26px_rgba(0,0,0,.3)] sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Streaming Event Format</h2>
-          <button
-            onClick={() => copy(streamEvents, "Stream event format copied")}
-            className="text-accent hover:text-accent-hover rounded-sm border border-white/10 px-3 py-1.5 text-xs"
-          >
-            Copy
-          </button>
-        </div>
-        <pre className="embed-code-scrollbar max-w-full overflow-x-auto rounded-xl border border-white/10 bg-[#04070f] p-3 text-[11px] leading-6 sm:p-4 sm:text-xs">
-          {streamEvents}
-        </pre>
-      </section>
-
-      {copiedLabel ? (
-        <div className="api-guide-toast fixed right-3 bottom-3 z-70 rounded-md border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-xs text-emerald-200 sm:right-5 sm:bottom-5">
-          {copiedLabel}
-        </div>
-      ) : null}
-    </main>
+        {copiedLabel ? (
+          <div className="dash-toast dash-toast-success !fixed !right-4 !bottom-4">
+            {copiedLabel}
+          </div>
+        ) : null}
+      </main>
+    </>
   );
 }

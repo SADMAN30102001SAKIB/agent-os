@@ -4,22 +4,16 @@ import { loadEnv } from "./env";
 loadEnv();
 
 const OPENROUTER_FALLBACK_MODELS = [
-  "openai/gpt-oss-20b:free",
-  "qwen/qwen3-next-80b-a3b-instruct:free",
+  "qwen/qwen3.6-plus:free",
+  "z-ai/glm-4.5-air:free",
+  "nvidia/nemotron-3-nano-30b-a3b:free",
+  "arcee-ai/trinity-large-preview:free",
 ] as const;
 
 const GOOGLE_FALLBACK_MODELS = [
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
+  "gemini-3.1-flash-lite-preview",
   "gemini-3-flash-preview",
-] as const;
-
-const GOOGLE_PROMPT_ENHANCER_MODELS = [
-  "gemini-3.1-pro-preview",
-  "gemini-3-pro-preview",
-  "gemini-2.5-pro",
   "gemini-2.5-flash",
-  "gemini-2.0-flash",
 ] as const;
 
 const MAX_ATTEMPTS_PER_MODEL = 2;
@@ -86,6 +80,27 @@ function getErrorSearchText(error: unknown): string {
     .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
     .join(" ")
     .toLowerCase();
+}
+
+function summarizeError(error: unknown): string {
+  const details = error as {
+    status?: number;
+    code?: number;
+    message?: string;
+    error?: {
+      message?: string;
+      metadata?: { raw?: string; provider_name?: string };
+    };
+  };
+
+  const status = details?.status ?? details?.code;
+  const raw =
+    details?.error?.metadata?.raw || details?.error?.message || details?.message || "unknown error";
+
+  // Trim to first line / 120 chars to avoid multi-line blobs
+  const short = raw.split("\n")[0].slice(0, 120).trim();
+
+  return status ? `[${status}] ${short}` : short;
 }
 
 function createClient(): OpenAI | null {
@@ -532,23 +547,32 @@ async function generateOpenRouterReply(
     }
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt += 1) {
+      console.log(
+        `[LLM] OpenRouter → ${modelToTry}${attempt > 1 ? ` (retry ${attempt}/${MAX_ATTEMPTS_PER_MODEL})` : ""}`,
+      );
       try {
-        return await tryOpenRouterCompletion(client, modelToTry, messages, temperature);
+        const result = await tryOpenRouterCompletion(client, modelToTry, messages, temperature);
+        console.log(`[LLM] ✓ Reply from ${modelToTry}`);
+        return result;
       } catch (error) {
         lastError = error;
 
         const mappedError = mapOpenRouterErrorToUserMessage(error);
         if (mappedError?.type === "fatal") {
+          console.error(`[LLM] ✗ Fatal error on ${modelToTry}: ${mappedError.message}`);
           return mappedError.message;
         }
 
         if (mappedError?.type === "retryable") {
           retryableFailureMessage = mappedError.message;
           if (attempt < MAX_ATTEMPTS_PER_MODEL) {
+            console.warn(`[LLM] ↻ Rate-limited on ${modelToTry}, retrying...`);
             await delay(350 * attempt);
             continue;
           }
+          console.warn(`[LLM] ✗ ${modelToTry} exhausted retries, trying next model...`);
         } else if (!mappedError) {
+          console.warn(`[LLM] ✗ ${modelToTry} failed (unknown error), trying next model...`);
           encounteredNonRetryableError = true;
         }
 
@@ -589,6 +613,9 @@ async function generateOpenRouterReplyStream(
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt += 1) {
       let partialReply = "";
+      console.log(
+        `[LLM] OpenRouter (stream) → ${modelToTry}${attempt > 1 ? ` (retry ${attempt}/${MAX_ATTEMPTS_PER_MODEL})` : ""}`,
+      );
 
       try {
         const reply = await tryOpenRouterCompletionStream(
@@ -602,27 +629,32 @@ async function generateOpenRouterReplyStream(
           },
         );
 
+        console.log(`[LLM] ✓ Stream complete from ${modelToTry}`);
         return reply;
       } catch (error) {
         lastError = error;
 
         if (partialReply.trim().length > 0) {
-          console.warn("LLM stream interrupted after partial output", error);
+          console.warn(`[LLM] ⚠ Stream interrupted after partial output from ${modelToTry}`);
           return partialReply.trim();
         }
 
         const mappedError = mapOpenRouterErrorToUserMessage(error);
         if (mappedError?.type === "fatal") {
+          console.error(`[LLM] ✗ Fatal error on ${modelToTry}: ${mappedError.message}`);
           return mappedError.message;
         }
 
         if (mappedError?.type === "retryable") {
           retryableFailureMessage = mappedError.message;
           if (attempt < MAX_ATTEMPTS_PER_MODEL) {
+            console.warn(`[LLM] ↻ Rate-limited on ${modelToTry}, retrying...`);
             await delay(350 * attempt);
             continue;
           }
+          console.warn(`[LLM] ✗ ${modelToTry} exhausted retries, trying next model...`);
         } else if (!mappedError) {
+          console.warn(`[LLM] ✗ ${modelToTry} failed (unknown error), trying next model...`);
           encounteredNonRetryableError = true;
         }
 
@@ -661,23 +693,32 @@ async function generateGoogleReply(
     }
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt += 1) {
+      console.log(
+        `[LLM] Google → ${modelToTry}${attempt > 1 ? ` (retry ${attempt}/${MAX_ATTEMPTS_PER_MODEL})` : ""}`,
+      );
       try {
-        return await tryGoogleCompletion(client, modelToTry, messages, temperature);
+        const result = await tryGoogleCompletion(client, modelToTry, messages, temperature);
+        console.log(`[LLM] ✓ Reply from ${modelToTry}`);
+        return result;
       } catch (error) {
         lastError = error;
 
         const mappedError = mapGoogleErrorToUserMessage(error);
         if (mappedError?.type === "fatal") {
+          console.error(`[LLM] ✗ Fatal error on ${modelToTry}: ${mappedError.message}`);
           return mappedError.message;
         }
 
         if (mappedError?.type === "retryable") {
           retryableFailureMessage = mappedError.message;
           if (attempt < MAX_ATTEMPTS_PER_MODEL) {
+            console.warn(`[LLM] ↻ Rate-limited on ${modelToTry}, retrying...`);
             await delay(350 * attempt);
             continue;
           }
+          console.warn(`[LLM] ✗ ${modelToTry} exhausted retries, trying next model...`);
         } else if (!mappedError) {
+          console.warn(`[LLM] ✗ ${modelToTry} failed (unknown error), trying next model...`);
           encounteredNonRetryableError = true;
         }
 
@@ -718,6 +759,9 @@ async function generateGoogleReplyStream(
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS_PER_MODEL; attempt += 1) {
       let partialReply = "";
+      console.log(
+        `[LLM] Google (stream) → ${modelToTry}${attempt > 1 ? ` (retry ${attempt}/${MAX_ATTEMPTS_PER_MODEL})` : ""}`,
+      );
 
       try {
         const reply = await tryGoogleCompletionStream(
@@ -731,27 +775,32 @@ async function generateGoogleReplyStream(
           },
         );
 
+        console.log(`[LLM] ✓ Stream complete from ${modelToTry}`);
         return reply;
       } catch (error) {
         lastError = error;
 
         if (partialReply.trim().length > 0) {
-          console.warn("LLM stream interrupted after partial output", error);
+          console.warn(`[LLM] ⚠ Stream interrupted after partial output from ${modelToTry}`);
           return partialReply.trim();
         }
 
         const mappedError = mapGoogleErrorToUserMessage(error);
         if (mappedError?.type === "fatal") {
+          console.error(`[LLM] ✗ Fatal error on ${modelToTry}: ${mappedError.message}`);
           return mappedError.message;
         }
 
         if (mappedError?.type === "retryable") {
           retryableFailureMessage = mappedError.message;
           if (attempt < MAX_ATTEMPTS_PER_MODEL) {
+            console.warn(`[LLM] ↻ Rate-limited on ${modelToTry}, retrying...`);
             await delay(350 * attempt);
             continue;
           }
+          console.warn(`[LLM] ✗ ${modelToTry} exhausted retries, trying next model...`);
         } else if (!mappedError) {
+          console.warn(`[LLM] ✗ ${modelToTry} failed (unknown error), trying next model...`);
           encounteredNonRetryableError = true;
         }
 
@@ -772,13 +821,6 @@ export async function enhanceSystemPromptWithGoogle(
   agentName: string,
   promptDraft: string,
 ): Promise<{ prompt: string; model: string }> {
-  const client = await createGoogleClient();
-  if (!client) {
-    throw new Error(
-      "Google provider key is not configured. Set GOOGLE_API_KEY (or GEMINI_API_KEY) and try again.",
-    );
-  }
-
   const name = agentName.trim();
   const draft = promptDraft.trim();
 
@@ -806,9 +848,16 @@ export async function enhanceSystemPromptWithGoogle(
 
   let lastError: unknown = null;
 
-  for (const model of GOOGLE_PROMPT_ENHANCER_MODELS) {
+  const googleClient = await createGoogleClient();
+  if (googleClient) {
+    const model = "google/gemini-3.1-flash-lite-preview";
     try {
-      const reply = await tryGoogleCompletion(client, model, messages, 0.35);
+      const reply = await tryGoogleCompletion(
+        googleClient,
+        parseSelectedModel(model).modelId,
+        messages,
+        0.35,
+      );
       const prompt = cleanEnhancedPrompt(reply, draft);
 
       return {
@@ -823,15 +872,38 @@ export async function enhanceSystemPromptWithGoogle(
           "Google AI Studio API key is missing or invalid. Set GOOGLE_API_KEY (or GEMINI_API_KEY) and verify key permissions.",
         );
       }
-
-      // For model-specific failures (unavailable, quota, etc.), continue to next fallback model.
-      continue;
+      console.warn(
+        `[Enhance] ✗ ${model} failed → ${summarizeError(error)} — falling back to Qwen...`,
+      );
     }
+  } else {
+    console.warn(
+      `Google provider key is not configured, skipping ${"google/gemini-3.1-flash-lite-preview"}`,
+    );
   }
 
-  console.error("Prompt enhancement failed for all configured Google models", lastError);
+  const openRouterClient = createClient();
+  if (openRouterClient) {
+    const model = "qwen/qwen3.6-plus:free";
+    try {
+      const reply = await tryOpenRouterCompletion(openRouterClient, model, messages, 0.35);
+      const prompt = cleanEnhancedPrompt(reply, draft);
+
+      return {
+        prompt,
+        model,
+      };
+    } catch (error) {
+      lastError = error;
+      console.error(`[Enhance] ✗ ${model} fallback failed → ${summarizeError(error)}`);
+    }
+  } else {
+    console.warn("OpenRouter provider key is not configured, skipping Qwen fallback");
+  }
+
+  console.error(`[Enhance] ✗ All models exhausted → ${summarizeError(lastError)}`);
   throw new Error(
-    "Unable to enhance the prompt right now. Please try again in a moment or update your Google model/key settings.",
+    "Unable to enhance the prompt right now. Please try again in a moment or update your model/key settings.",
   );
 }
 

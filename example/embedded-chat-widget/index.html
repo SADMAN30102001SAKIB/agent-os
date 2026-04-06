@@ -3,9 +3,141 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Document</title>
+    <title>AgentOS | Embed Demo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --primary: #7c3aed;
+        --bg: #0f172a;
+        --text: #f8fafc;
+        --text-muted: #94a3b8;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family: "Inter", sans-serif;
+        background-color: var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+        overflow-x: hidden;
+      }
+
+      .container {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 0 2rem;
+      }
+
+      header {
+        padding: 2rem 0;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .logo {
+        font-size: 1.5rem;
+        font-weight: 700;
+        color: var(--primary);
+      }
+
+      .hero {
+        padding: 8rem 0;
+        text-align: center;
+      }
+      .hero h1 {
+        font-size: 3.5rem;
+        font-weight: 800;
+        margin-bottom: 1.5rem;
+        background: linear-gradient(to right, #fff, #94a3b8);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .hero p {
+        font-size: 1.25rem;
+        color: var(--text-muted);
+        max-width: 600px;
+        margin: 0 auto 2.5rem;
+      }
+
+      .features {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 2rem;
+        padding: 4rem 0;
+      }
+      .feature-card {
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 2rem;
+        border-radius: 1rem;
+      }
+      .feature-card h3 {
+        margin-bottom: 1rem;
+        color: var(--primary);
+      }
+
+      footer {
+        padding: 4rem 0;
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 0.875rem;
+      }
+    </style>
   </head>
   <body>
+    <div class="container">
+      <header>
+        <div class="logo">Acme SaaS</div>
+        <nav>Documentation • Pricing • Contact</nav>
+      </header>
+
+      <section class="hero">
+        <h1>Your Website, But Smarter</h1>
+        <p>
+          This is a demonstration of how the AgentOS chat widget looks when embedded on a real
+          production landing page.
+        </p>
+      </section>
+
+      <section class="features">
+        <div class="feature-card">
+          <h3>One-Click Integration</h3>
+          <p>
+            Simply drop a single <code>&lt;iframe&gt;</code> into your <code>index.html</code> to
+            start engaging users.
+          </p>
+        </div>
+        <div class="feature-card">
+          <h3>Zero Config CSS</h3>
+          <p>
+            The widget handles its own styling, transitions, and state logic so you don't have to
+            write a line of CSS.
+          </p>
+        </div>
+        <div class="feature-card">
+          <h3>Streaming SSE</h3>
+          <p>
+            Experience ultra-fast real-time responses with markdown support and code syntax
+            highlighting.
+          </p>
+        </div>
+      </section>
+
+      <footer>&copy; 2026 Acme SaaS. Powered by AgentOS.</footer>
+    </div>
+
+    <!-- AGENTOS EMBED SECTION -->
     <div id="agentos-chat-widget"></div>
     <script>
       (function () {
@@ -16,7 +148,7 @@
           "" +
           '<button id="agentos-chat-toggle" aria-label="Open chat">Ask</button>' +
           '<div id="agentos-chat-panel" aria-hidden="true">' +
-          '<iframe src="http://localhost:3000/chat/3bcc9a64-3a82-4135-ae42-9d984c38370e" title="AgentOS Chat" loading="lazy"></iframe>' +
+          '<iframe src="http://localhost:3000/chat/de90d779-ec9c-49a9-b18a-4ff3f9505fee" title="AgentOS Chat" loading="lazy"></iframe>' +
           "</div>";
 
         var toggle = root.querySelector("#agentos-chat-toggle");

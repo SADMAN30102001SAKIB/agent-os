@@ -8,6 +8,7 @@ const AGENT_SERVICE_URL = process.env.AGENT_SERVICE_URL ?? "http://localhost:808
 
 type PublicAgent = {
   id: string;
+  userId: string;
   name: string;
   systemPrompt: string;
   temperature: number;
@@ -85,7 +86,7 @@ async function ensureAgentOwnership(agentId: string, authHeader: string): Promis
   }
 }
 
-async function verifyApiKey(apiKey: string): Promise<void> {
+async function verifyApiKey(apiKey: string): Promise<string> {
   const res = await fetch(`${AUTH_SERVICE_URL}/auth/verify-apikey`, {
     headers: { "x-api-key": apiKey },
   });
@@ -93,6 +94,13 @@ async function verifyApiKey(apiKey: string): Promise<void> {
   if (!res.ok) {
     throw new Error("Invalid API key");
   }
+
+  const json = (await res.json()) as { data?: { userId: string } };
+  if (!json.data?.userId) {
+    throw new Error("Invalid API key response");
+  }
+
+  return json.data.userId;
 }
 
 async function createConversation(agentId: string): Promise<string> {
@@ -194,7 +202,10 @@ async function buildChatContext(data: ChatInput): Promise<ChatContext> {
   const agent = await fetchPublicAgent(agentId);
 
   if (apiKey) {
-    await verifyApiKey(apiKey);
+    const keyUserId = await verifyApiKey(apiKey);
+    if (keyUserId !== agent.userId) {
+      throw new Error("Unauthorized: API key does not own this agent");
+    }
   }
 
   let conversationId = providedConversationId;
