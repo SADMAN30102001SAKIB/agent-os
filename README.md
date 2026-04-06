@@ -10,14 +10,9 @@ A SaaS for building, managing, and embedding AI chatbot "agents" onto any websit
 
 ```mermaid
 graph TD
-    subgraph "External"
+    subgraph "External: Users"
         User((Admin User))
         Visitor((Public Visitor))
-
-        subgraph "AI Tiers (High-Availability)"
-            PrimaryLLM[Primary LLM<br/>Gemini / OpenAI]
-            FallbackLLM[Fallback Tier<br/>OpenRouter Multi-Model Loop]
-        end
     end
 
     subgraph "Frontend (Next.js 15)"
@@ -35,6 +30,11 @@ graph TD
         DB[(PostgreSQL / NeonDB)]
     end
 
+    subgraph "AI Tiers"
+        PrimaryLLM[Primary LLM<br/>Gemini / OpenRouter]
+        FallbackLLM[Fallback Tier<br/>High-Availability Models]
+    end
+
     User --> Dashboard
     Visitor --> ChatWidget
     Dashboard --> Auth
@@ -46,6 +46,9 @@ graph TD
     Auth --> DB
     Agent --> DB
     Chat --> DB
+
+    %% Force AI and Data into bottom tier
+    DB ~~~ PrimaryLLM
 ```
 
 ---
