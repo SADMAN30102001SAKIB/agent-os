@@ -35,17 +35,28 @@ graph TD
         FallbackLLM[Fallback Tier<br/>High-Availability Models]
     end
 
+    %% Entry Points
     User --> Dashboard
     Visitor --> ChatWidget
+    
+    %% UI to Service
     Dashboard --> Auth
     Dashboard --> Agent
     ChatWidget --> Chat
-    Agent --> Chat
-    Chat -->|1. Try| PrimaryLLM
-    Chat -.->|2. Fallback on Error| FallbackLLM
+    
+    %% Internal Logic & Security
+    Agent -->|Verify JWT| Auth
+    Chat -->|Verify JWT| Auth
+    Chat -->|Fetch Context| Agent
+
+    %% Persistent Storage
     Auth --> DB
     Agent --> DB
     Chat --> DB
+
+    %% AI Outbound
+    Chat -->|1. Try| PrimaryLLM
+    Chat -.->|2. Fallback on Error| FallbackLLM
 
     %% Force AI and Data into bottom tier
     DB ~~~ PrimaryLLM
